@@ -180,6 +180,167 @@ test('profile UI has synchronized accessible homepage and player controls', () =
   assert.match(css, /#recommendation-mode-btn:focus-visible/);
 });
 
+function sourceFunction(source, name) {
+  const start = source.indexOf(`function ${name}(`);
+  assert.notEqual(start, -1, `missing ${name}`);
+  let depth = 0;
+  let opened = false;
+  for (let index = start; index < source.length; index += 1) {
+    if (source[index] === '{') {
+      depth += 1;
+      opened = true;
+    } else if (source[index] === '}' && opened && --depth === 0) {
+      return source.slice(start, index + 1);
+    }
+  }
+  throw new Error(`unterminated ${name}`);
+}
+
+function makeProfileEventWindow() {
+  const listeners = new Map();
+  return {
+    addEventListener(type, listener) {
+      const list = listeners.get(type) || [];
+      list.push(listener);
+      listeners.set(type, list);
+    },
+    dispatchEvent(event) {
+      (listeners.get(event.type) || []).forEach((listener) => listener(event));
+      return true;
+    },
+  };
+}
+
+function makeProfileUiSandbox() {
+  const home = {
+    dataset: {},
+    innerHTML: '',
+    listeners: {},
+    addEventListener(type, listener) { this.listeners[type] = listener; },
+    contains() { return true; },
+  };
+  const player = {
+    dataset: {},
+    attributes: {},
+    classList: { toggle() {} },
+    addEventListener() {},
+    setAttribute(name, value) { this.attributes[name] = String(value); },
+  };
+  const window = makeProfileEventWindow();
+  const sandbox = {
+    Array,
+    Math,
+    Number,
+    Object,
+    Promise,
+    String,
+    window,
+    musicProfileView: null,
+    escHtml(value) { return String(value); },
+    document: {
+      getElementById(id) { return id === 'home-music-profile' ? home : (id === 'recommendation-mode-btn' ? player : null); },
+    },
+  };
+  const dashboard = fs.readFileSync(dashboardPath, 'utf8');
+  vm.runInNewContext([
+    sourceFunction(dashboard, 'homeMusicProfileTagLabel'),
+    sourceFunction(dashboard, 'renderHomeMusicProfileCard'),
+    sourceFunction(dashboard, 'bindHomeMusicProfileCard'),
+  ].join('\n'), sandbox, { filename: dashboardPath });
+  vm.runInNewContext([
+    sourceFunction(controls, 'syncMusicProfileRecommendationControls'),
+    sourceFunction(controls, 'toggleMusicProfileRecommendationMode'),
+  ].join('\n'), sandbox, { filename: 'music-profile-player-controls.js' });
+  window.addEventListener('mineradio-music-profile-change', (event) => {
+    sandbox.musicProfileView = event.detail;
+    sandbox.renderHomeMusicProfileCard(event.detail);
+    sandbox.syncMusicProfileRecommendationControls(event.detail);
+  });
+  return { home, player, sandbox, window };
+}
+
+test('initial profile load publishes persisted state to renderer and protected queue', async () => {
+  const profile = {
+    enabled: true,
+    ready: true,
+    recommendationMode: true,
+    tags: [],
+    recoveredTags: [],
+  };
+  const window = makeProfileEventWindow();
+  const sandbox = {
+    Array,
+    CustomEvent: function CustomEvent(type, options) { this.type = type; this.detail = options.detail; },
+    Date,
+    JSON,
+    Math,
+    Number,
+    Object,
+    Promise,
+    String,
+    isFinite,
+    window,
+    currentIdx: 0,
+    playQueue: Array.from({ length: 8 }, (_, index) => ({ id: String(index), score: index })),
+    queueItemKey(song) { return `${song.provider}:${song.id}`; },
+    safeRenderQueuePanel() {},
+    safeShelfRebuild() {},
+    saveLastPlaybackSnapshot() {},
+    scoreMusicProfileQueueSong(song) { return song.score; },
+    apiJson() { return Promise.resolve({ ok: true, profile }); },
+  };
+  vm.runInNewContext(fs.readFileSync(queueProfilePath, 'utf8'), sandbox, { filename: queueProfilePath });
+  vm.runInNewContext(fs.readFileSync(profileClientPath, 'utf8'), sandbox, { filename: profileClientPath });
+  await Promise.resolve();
+  await Promise.resolve();
+
+  assert.equal(sandbox.musicProfileView.recommendationMode, true);
+  assert.deepEqual(sandbox.playQueue.slice(0, 6).map((song) => song.id), ['0', '1', '2', '3', '4', '5']);
+  assert.deepEqual(sandbox.playQueue.slice(6).map((song) => song.id), ['7', '6']);
+});
+
+test('homepage recommendation control and evidence render from the shared profile view', async () => {
+  const { home, player, sandbox, window } = makeProfileUiSandbox();
+  const readyProfile = {
+    enabled: true,
+    ready: true,
+    recommendationMode: true,
+    tags: [
+      { key: 'style:pop', dimension: 'style', value: 'pop', evidenceSongs: 7 },
+      { key: 'language:zh', dimension: 'language', value: 'zh', evidenceSongs: 6 },
+      { key: 'era:2010s', dimension: 'era', value: '2010s', evidenceSongs: 5 },
+      { key: 'style:rock', dimension: 'style', value: 'rock', evidenceSongs: 4 },
+      { key: 'style:jazz', dimension: 'style', value: 'jazz', evidenceSongs: 3 },
+    ],
+    recoveredTags: [{ key: 'language:zh', evidenceSongs: 5 }],
+  };
+  let requestedMode = null;
+  sandbox.setMusicProfileRecommendationMode = (enabled) => {
+    requestedMode = enabled;
+    return Promise.resolve({ ...readyProfile, recommendationMode: enabled });
+  };
+  sandbox.musicProfileView = readyProfile;
+  sandbox.renderHomeMusicProfileCard(readyProfile);
+  sandbox.bindHomeMusicProfileCard();
+  assert.match(home.innerHTML, /data-music-profile-action="recommendation-mode"/);
+  assert.match(home.innerHTML, /证据 7 首/);
+  assert.match(home.innerHTML, /language.*zh[\s\S]*5 首不同歌曲的正向行为/);
+  assert.equal((home.innerHTML.match(/data-music-profile-action="reduce-tag"/g) || []).length, readyProfile.tags.length);
+
+  const modeButton = {
+    getAttribute(name) { return name === 'data-music-profile-action' ? 'recommendation-mode' : ''; },
+    closest() { return this; },
+  };
+  home.listeners.click({ target: modeButton });
+  await Promise.resolve();
+  assert.equal(requestedMode, false);
+
+  const disabledProfile = { ...readyProfile, recommendationMode: false };
+  window.dispatchEvent({ type: 'mineradio-music-profile-change', detail: disabledProfile });
+  assert.equal(player.attributes['aria-pressed'], 'false');
+  assert.match(home.innerHTML, /data-music-profile-action="recommendation-mode"/);
+});
+
 test('first phase profile queue code does not delete, append, search, or write playlists', () => {
   const source = fs.readFileSync(queueProfilePath, 'utf8');
   assert.doesNotMatch(source, /removeFromQueue|\bqueueSong\s*\(|\bsearch(?:Song|Track|Music)?\s*\(|\/api\/search|playlist(?:s)?\s*\./i);
