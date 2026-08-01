@@ -318,6 +318,7 @@ test('initial profile load publishes persisted state to renderer and protected q
     scoreMusicProfileQueueSong(song) { return song.score; },
     apiJson() { return Promise.resolve({ ok: true, profile }); },
   };
+  const originalQueue = sandbox.playQueue.slice();
   vm.runInNewContext(fs.readFileSync(queueProfilePath, 'utf8'), sandbox, { filename: queueProfilePath });
   vm.runInNewContext(fs.readFileSync(profileClientPath, 'utf8'), sandbox, { filename: profileClientPath });
   sandbox.scoreMusicProfileQueueSong = (song) => song.score;
@@ -327,6 +328,11 @@ test('initial profile load publishes persisted state to renderer and protected q
   assert.equal(sandbox.musicProfileView.recommendationMode, true);
   assert.deepEqual(sandbox.playQueue.slice(0, 6).map((song) => song.id), ['0', '1', '2', '3', '4', '5']);
   assert.deepEqual(sandbox.playQueue.slice(6).map((song) => song.id), ['7', '6']);
+  assert.equal(sandbox.playQueue.length, originalQueue.length, 'profile reorder must not change queue length');
+  assert.equal(new Set(sandbox.playQueue).size, originalQueue.length, 'profile reorder must not duplicate queue objects');
+  originalQueue.forEach((song) => {
+    assert.ok(sandbox.playQueue.includes(song), 'profile reorder must preserve the queue object multiset');
+  });
 });
 
 test('homepage recommendation control and evidence render from the shared profile view', async () => {
@@ -367,6 +373,10 @@ test('first stage cannot delete, append, search, or persist into user playlists'
 
   assert.doesNotMatch(sources, /removeFromQueue\s*\(/);
   assert.doesNotMatch(sources, /queueSong(?:Next)?\s*\(/);
-  assert.doesNotMatch(sources, /\/api\/(?:search|playlist\/add-song|playlist\/create)/);
+  assert.doesNotMatch(
+    sources,
+    /\/api\/(?:[a-z0-9_-]+\/)*(?:search|playlist\/(?:add-song|create))(?:[/'"`?]|$)/i,
+    'profile code must not call direct or provider-prefixed search/playlist-write APIs',
+  );
   assert.match(queuePolicy, /currentIdx[^\n]{0,80}\+\s*6/);
 });
