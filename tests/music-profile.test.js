@@ -164,6 +164,49 @@ test('reduced tags recover only after five recent distinct positive songs', () =
   assert.ok(afterRecovery.recoveredTags.some((tag) => tag.key === 'language:zh'));
 });
 
+test('reducing a negative tag makes its ranking score lower', () => {
+  const state = enabledState();
+  profile.applyMusicProfileEvent(state, {
+    id: 'early-skip',
+    kind: 'skip',
+    manual: true,
+    song: song('early-skip'),
+    progress: 0.1,
+    at: 1,
+  });
+  const normalWeight = tagWeight(state, 'language:zh');
+
+  profile.setMusicProfileTagReduced(state, 'language:zh', true);
+  const reducedWeight = tagWeight(state, 'language:zh');
+
+  assert.ok(reducedWeight < normalWeight);
+});
+
+test('recovery evidence ignores expired and future positive events', () => {
+  const now = Date.now();
+  const day = 24 * 60 * 60 * 1000;
+  const state = enabledState();
+  state.reducedTags['language:zh'] = { reducedAt: now - 40 * day };
+
+  for (let index = 0; index < 5; index += 1) {
+    profile.applyMusicProfileEvent(state, {
+      id: `expired-${index}`,
+      kind: 'favorite',
+      song: song(`expired-${index}`),
+      at: now - 31 * day + index,
+    });
+    profile.applyMusicProfileEvent(state, {
+      id: `future-${index}`,
+      kind: 'favorite',
+      song: song(`future-${index}`),
+      at: now + day + index,
+    });
+  }
+
+  const view = profile.getMusicProfileView(state, now);
+  assert.equal(view.recoveredTags.some((tag) => tag.key === 'language:zh'), false);
+});
+
 test('clearing a profile disables it, recommendation mode, events, and preferences', () => {
   const state = enabledState();
   profile.setMusicProfileRecommendationMode(state, true);
