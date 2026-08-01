@@ -210,17 +210,17 @@ test('playback snapshot restore preserves profile metadata and retriggers queue 
   const sandbox = { Array, Object };
   vm.runInNewContext(restoreSong, sandbox, { filename: snapshotPath });
 
-  assert.deepEqual(sandbox.playbackRestoreSongSnapshot({
+  assert.equal(JSON.stringify(sandbox.playbackRestoreSongSnapshot({
     provider: 'netease',
     id: 'profile-song',
     releaseDate: '2018-01-01',
     profileMetadata: { styles: ['pop'], isDj: true },
-  }), {
+  })), JSON.stringify({
     provider: 'netease',
     id: 'profile-song',
     releaseDate: '2018-01-01',
     profileMetadata: { styles: ['pop'], isDj: true },
-  });
+  }));
   assert.match(snapshot, /mineradio-playback-snapshot-restored/);
   assert.match(profileClient, /mineradio-playback-snapshot-restored/);
 });
