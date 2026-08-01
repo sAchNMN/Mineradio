@@ -110,11 +110,22 @@ function reportMusicProfileSession(session, completed, userSkip) {
     song: payloadSong,
   });
 }
-function reportMusicProfileFavorite(song) {
+function musicProfileFavoriteActionId(payloadSong, actionId) {
+  var explicit = String(actionId == null ? '' : actionId).trim();
+  if (explicit) return explicit;
+  var session = typeof listenSession === 'undefined' ? null : listenSession;
+  var sessionSong = session && session.song ? musicProfileSongPayload(session.song) : null;
+  if (session && session.sessionId && sessionSong && sessionSong.provider === payloadSong.provider && sessionSong.id === payloadSong.id) {
+    return 'session:' + session.sessionId;
+  }
+  return 'song:' + payloadSong.provider + ':' + payloadSong.id;
+}
+function reportMusicProfileFavorite(song, actionId) {
   var payloadSong = musicProfileSongPayload(song);
   if (!payloadSong) return Promise.resolve(null);
+  var favoriteActionId = musicProfileFavoriteActionId(payloadSong, actionId);
   return musicProfileRequest('/api/music-profile/event', {
-    id: 'favorite:' + queueItemKey(song) + ':' + Date.now(),
+    id: 'favorite:' + favoriteActionId + ':' + payloadSong.provider + ':' + payloadSong.id,
     kind: 'favorite',
     progress: 0,
     at: Date.now(),
