@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
+const musicProfile = require('../music-profile');
 
 const appRoot = path.resolve(__dirname, '..');
 const loader = fs.readFileSync(path.join(appRoot, 'public', 'js', 'index-loader.js'), 'utf8');
@@ -261,6 +262,32 @@ function makeProfileUiSandbox() {
   return { home, player, sandbox, window };
 }
 
+function readyProfileFromEngine() {
+  const state = musicProfile.createMusicProfileState();
+  const now = Date.now();
+  musicProfile.setMusicProfileEnabled(state, true);
+  musicProfile.setMusicProfileRecommendationMode(state, true);
+  state.reducedTags['language:zh'] = { reducedAt: now - 10 };
+  for (let index = 0; index < 5; index += 1) {
+    musicProfile.applyMusicProfileEvent(state, {
+      id: `profile-evidence-${index}`,
+      kind: 'favorite',
+      at: now - 5 + index,
+      song: {
+        provider: 'netease',
+        id: `profile-evidence-${index}`,
+        type: 'song',
+        profileMetadata: {
+          styles: ['pop'],
+          languages: ['zh'],
+          releaseDate: '2018-01-01',
+        },
+      },
+    });
+  }
+  return musicProfile.getMusicProfileView(state, now);
+}
+
 test('initial profile load publishes persisted state to renderer and protected queue', async () => {
   const profile = {
     enabled: true,
@@ -304,19 +331,7 @@ test('initial profile load publishes persisted state to renderer and protected q
 
 test('homepage recommendation control and evidence render from the shared profile view', async () => {
   const { home, player, sandbox, window } = makeProfileUiSandbox();
-  const readyProfile = {
-    enabled: true,
-    ready: true,
-    recommendationMode: true,
-    tags: [
-      { key: 'style:pop', dimension: 'style', value: 'pop', evidenceSongs: 7 },
-      { key: 'language:zh', dimension: 'language', value: 'zh', evidenceSongs: 6 },
-      { key: 'era:2010s', dimension: 'era', value: '2010s', evidenceSongs: 5 },
-      { key: 'style:rock', dimension: 'style', value: 'rock', evidenceSongs: 4 },
-      { key: 'style:jazz', dimension: 'style', value: 'jazz', evidenceSongs: 3 },
-    ],
-    recoveredTags: [{ key: 'language:zh', evidenceSongs: 5 }],
-  };
+  const readyProfile = readyProfileFromEngine();
   let requestedMode = null;
   sandbox.setMusicProfileRecommendationMode = (enabled) => {
     requestedMode = enabled;
@@ -326,7 +341,7 @@ test('homepage recommendation control and evidence render from the shared profil
   sandbox.renderHomeMusicProfileCard(readyProfile);
   sandbox.bindHomeMusicProfileCard();
   assert.match(home.innerHTML, /data-music-profile-action="recommendation-mode"/);
-  assert.match(home.innerHTML, /证据 7 首/);
+  assert.match(home.innerHTML, /证据 5 首/);
   assert.match(home.innerHTML, /语言.*zh[\s\S]*5 首不同歌曲的正向行为/);
   assert.equal((home.innerHTML.match(/data-music-profile-action="reduce-tag"/g) || []).length, readyProfile.tags.length);
 
