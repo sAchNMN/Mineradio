@@ -17057,6 +17057,12 @@ body.panel-reordering .mini-queue-item.is-reordering {
   font-size: 10px
 }
 
+#empty-home .home-music-profile-tag-negative {
+  border-color: rgba(255, 255, 255, .16);
+  color: rgba(255, 226, 214, .78);
+  background: rgba(255, 255, 255, .055)
+}
+
 #empty-home .home-music-profile-tag button,
 #empty-home .home-music-profile-action,
 #empty-home .home-music-profile-clear {
