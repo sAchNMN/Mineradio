@@ -359,7 +359,14 @@ test('homepage recommendation control and evidence render from the shared profil
   assert.match(home.innerHTML, /data-music-profile-action="recommendation-mode"/);
 });
 
-test('first phase profile queue code does not delete, append, search, or write playlists', () => {
-  const source = fs.readFileSync(queueProfilePath, 'utf8');
-  assert.doesNotMatch(source, /removeFromQueue|\bqueueSong\s*\(|\bsearch(?:Song|Track|Music)?\s*\(|\/api\/search|playlist(?:s)?\s*\./i);
+test('first stage cannot delete, append, search, or persist into user playlists', () => {
+  const profileClient = fs.readFileSync(profileClientPath, 'utf8');
+  const queuePolicy = fs.readFileSync(queueProfilePath, 'utf8');
+  const dashboardScript = fs.readFileSync(dashboardPath, 'utf8');
+  const sources = [profileClient, queuePolicy, dashboardScript].join('\n');
+
+  assert.doesNotMatch(sources, /removeFromQueue\s*\(/);
+  assert.doesNotMatch(sources, /queueSong(?:Next)?\s*\(/);
+  assert.doesNotMatch(sources, /\/api\/(?:search|playlist\/add-song|playlist\/create)/);
+  assert.match(queuePolicy, /currentIdx[^\n]{0,80}\+\s*6/);
 });
