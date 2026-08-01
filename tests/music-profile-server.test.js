@@ -11,6 +11,26 @@ const test = require('node:test');
 
 const root = path.resolve(__dirname, '..');
 const serverFile = path.join(root, 'server.js');
+const desktopMainFile = path.join(root, 'desktop', 'main.js');
+
+function assertNoProfileSensitiveKeys(value) {
+  if (!value || typeof value !== 'object') return;
+  for (const [key, child] of Object.entries(value)) {
+    assert.equal(/^(cookie|url|lyric|cover)$/i.test(key), false, `unexpected profile key: ${key}`);
+    assertNoProfileSensitiveKeys(child);
+  }
+}
+
+test('Electron stores the music profile under stable user data and profile state excludes sensitive fields', () => {
+  const desktopMain = fs.readFileSync(desktopMainFile, 'utf8');
+  assert.match(
+    desktopMain,
+    /process\.env\.MINERADIO_MUSIC_PROFILE_FILE\s*=\s*path\.join\(STABLE_USER_DATA_PATH,\s*'music-profile\.json'\)/,
+  );
+
+  const state = require('../music-profile').createMusicProfileState();
+  assertNoProfileSensitiveKeys(state);
+});
 
 function reservePort() {
   return new Promise((resolve, reject) => {
