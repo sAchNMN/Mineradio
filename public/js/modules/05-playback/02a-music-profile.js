@@ -123,6 +123,7 @@ function reportMusicProfileFavorite(song) {
 }
 function scoreMusicProfileQueueSong(song) {
   if (!musicProfileView || musicProfileView.enabled !== true || musicProfileView.ready !== true || !Array.isArray(musicProfileView.tags)) return 0;
+  if (!musicProfileSongPayload(song)) return 0;
   var metadata = musicProfileMetadata(song);
   var dimensions = [
     ['style', metadata.styles || []],
