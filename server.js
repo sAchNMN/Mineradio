@@ -195,8 +195,12 @@ function loadListenSyncJournal() {
 let listenSyncJournal = loadListenSyncJournal();
 let musicProfileState = musicProfile.loadMusicProfile(MUSIC_PROFILE_FILE);
 
-function persistMusicProfile() {
-  musicProfile.saveMusicProfile(MUSIC_PROFILE_FILE, musicProfileState);
+function copyMusicProfileState() {
+  return JSON.parse(JSON.stringify(musicProfileState));
+}
+
+function persistMusicProfile(nextState) {
+  musicProfile.saveMusicProfile(MUSIC_PROFILE_FILE, nextState);
 }
 
 function musicProfileView() {
@@ -4807,6 +4811,7 @@ const server = http.createServer(async (req, res) => {
     }
     try {
       const body = await readRequestBody(req);
+      const nextState = copyMusicProfileState();
       let changed = false;
 
       if (pn === '/api/music-profile/enable') {
@@ -4814,21 +4819,21 @@ const server = http.createServer(async (req, res) => {
           sendMusicProfileError(res, 'INVALID_MUSIC_PROFILE_ENABLE', 400);
           return;
         }
-        musicProfileState = musicProfile.setMusicProfileEnabled(musicProfileState, body.enabled);
+        musicProfile.setMusicProfileEnabled(nextState, body.enabled);
         changed = true;
       } else if (pn === '/api/music-profile/recommendation-mode') {
         if (!hasOnlyMusicProfileFields(body, ['enabled']) || typeof body.enabled !== 'boolean') {
           sendMusicProfileError(res, 'INVALID_MUSIC_PROFILE_RECOMMENDATION_MODE', 400);
           return;
         }
-        musicProfileState = musicProfile.setMusicProfileRecommendationMode(musicProfileState, body.enabled);
+        musicProfile.setMusicProfileRecommendationMode(nextState, body.enabled);
         changed = true;
       } else if (pn === '/api/music-profile/clear') {
         if (!hasOnlyMusicProfileFields(body, [])) {
           sendMusicProfileError(res, 'INVALID_MUSIC_PROFILE_CLEAR', 400);
           return;
         }
-        musicProfileState = musicProfile.clearMusicProfile(musicProfileState);
+        Object.assign(nextState, musicProfile.clearMusicProfile(nextState));
         changed = true;
       } else if (pn === '/api/music-profile/tag-preference') {
         if (!hasOnlyMusicProfileFields(body, ['key', 'reduced']) || !validMusicProfileTagKey(body.key)
@@ -4836,7 +4841,7 @@ const server = http.createServer(async (req, res) => {
           sendMusicProfileError(res, 'INVALID_MUSIC_PROFILE_TAG_PREFERENCE', 400);
           return;
         }
-        musicProfileState = musicProfile.setMusicProfileTagReduced(musicProfileState, body.key, body.reduced);
+        musicProfile.setMusicProfileTagReduced(nextState, body.key, body.reduced);
         changed = true;
       } else {
         const event = validMusicProfileEvent(body);
@@ -4844,10 +4849,13 @@ const server = http.createServer(async (req, res) => {
           sendMusicProfileError(res, 'INVALID_MUSIC_PROFILE_EVENT', 400);
           return;
         }
-        changed = musicProfile.applyMusicProfileEvent(musicProfileState, event);
+        changed = musicProfile.applyMusicProfileEvent(nextState, event);
       }
 
-      if (changed) persistMusicProfile();
+      if (changed) {
+        persistMusicProfile(nextState);
+        musicProfileState = nextState;
+      }
       sendMusicProfile(res);
     } catch (err) {
       console.error('[MusicProfile]', err);
