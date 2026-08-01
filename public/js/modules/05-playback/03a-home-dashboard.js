@@ -1281,6 +1281,21 @@ function homeMusicProfileTagLabel(tag) {
   return (labels[tag.dimension] || tag.dimension || '标签') + ' · ' + (tag.value || '未知');
 }
 
+function homeMusicProfileEvidenceCount(tag) {
+  return Math.max(0, Number(tag && tag.evidenceSongs) || 0);
+}
+
+function homeMusicProfileRecoveryReason(profile, tags) {
+  var recovered = Array.isArray(profile && profile.recoveredTags) ? profile.recoveredTags : [];
+  if (!recovered.length) return '';
+  return recovered.map(function (item) {
+    var tag = tags.find(function (candidate) { return candidate && candidate.key === item.key; });
+    var label = tag ? homeMusicProfileTagLabel(tag) : String(item.key || '该标签');
+    var evidence = Math.max(5, Number(item.evidenceSongs) || 0);
+    return label + ' 已恢复：' + evidence + ' 首不同歌曲的正向行为达到恢复条件。';
+  }).join(' ');
+}
+
 function renderHomeMusicProfileCard(profile) {
   var root = document.getElementById('home-music-profile');
   if (!root) return;
@@ -1299,12 +1314,12 @@ function renderHomeMusicProfileCard(profile) {
   var missing = Object.keys(dimensions).filter(function (key) { return !dimensions[key]; }).map(function (key) {
     return { style: '曲风', language: '语言', era: '年代' }[key];
   });
-  var tagHtml = tags.slice(0, 4).map(function (tag) {
-    return '<span class="home-music-profile-tag">' + escHtml(homeMusicProfileTagLabel(tag)) + '<button type="button" data-music-profile-action="reduce-tag" data-music-profile-tag="' + escHtml(tag.key || '') + '" aria-label="减少' + escHtml(homeMusicProfileTagLabel(tag)) + '推荐">减少</button></span>';
+  var tagHtml = tags.map(function (tag) {
+    return '<span class="home-music-profile-tag">' + escHtml(homeMusicProfileTagLabel(tag)) + '<small>证据 ' + homeMusicProfileEvidenceCount(tag) + ' 首</small><button type="button" data-music-profile-action="reduce-tag" data-music-profile-tag="' + escHtml(tag.key || '') + '" aria-label="减少' + escHtml(homeMusicProfileTagLabel(tag)) + '推荐">减少</button></span>';
   }).join('');
   var reason = profile.recommendationMode ? '推荐模式已开启：队列中当前曲目后的第六首起，会按画像调整顺序。' : '画像已准备好：可在播放器中开启推荐模式。';
-  if (Array.isArray(profile.recoveredTags) && profile.recoveredTags.length) reason = '近期正向收听已恢复部分被减少标签的推荐权重。';
-  root.innerHTML = '<div class="home-music-profile-copy"><span class="home-insight-kicker">MUSIC PROFILE · ' + (profile.recommendationMode ? '推荐中' : '画像已就绪') + '</span><strong>' + escHtml(reason) + '</strong><div class="home-music-profile-tags">' + (tagHtml || '<span class="home-music-profile-empty">标签资料不足，暂不猜测。</span>') + '</div>' + (missing.length ? '<p>资料不足：' + escHtml(missing.join('、')) + '。</p>' : '') + '</div><button class="home-music-profile-clear" type="button" data-music-profile-action="clear">清除画像</button>';
+  reason = homeMusicProfileRecoveryReason(profile, tags) || reason;
+  root.innerHTML = '<div class="home-music-profile-copy"><span class="home-insight-kicker">MUSIC PROFILE · ' + (profile.recommendationMode ? '推荐中' : '画像已就绪') + '</span><strong>' + escHtml(reason) + '</strong><div class="home-music-profile-tags">' + (tagHtml || '<span class="home-music-profile-empty">标签资料不足，暂不猜测。</span>') + '</div>' + (missing.length ? '<p>资料不足：' + escHtml(missing.join('、')) + '。</p>' : '') + '</div><button class="home-music-profile-action" type="button" data-music-profile-action="recommendation-mode" aria-pressed="' + (profile.recommendationMode ? 'true' : 'false') + '">' + (profile.recommendationMode ? '关闭推荐' : '开启推荐') + '</button><button class="home-music-profile-clear" type="button" data-music-profile-action="clear">清除画像</button>';
 }
 
 function bindHomeMusicProfileCard() {
@@ -1317,6 +1332,11 @@ function bindHomeMusicProfileCard() {
     var action = button.getAttribute('data-music-profile-action');
     if (action === 'enable' && typeof setMusicProfileEnabled === 'function') {
       Promise.resolve(setMusicProfileEnabled(true)).then(function (profile) { renderHomeMusicProfileCard(profile); });
+    } else if (action === 'recommendation-mode' && typeof setMusicProfileRecommendationMode === 'function') {
+      var profileView = musicProfileView || {};
+      if (profileView.enabled === true && profileView.ready === true) {
+        Promise.resolve(setMusicProfileRecommendationMode(!profileView.recommendationMode)).then(function (profile) { renderHomeMusicProfileCard(profile); });
+      }
     } else if (action === 'reduce-tag' && typeof setMusicProfileTagReduced === 'function') {
       var key = button.getAttribute('data-music-profile-tag');
       if (key) Promise.resolve(setMusicProfileTagReduced(key, true)).then(function (profile) { renderHomeMusicProfileCard(profile); });
