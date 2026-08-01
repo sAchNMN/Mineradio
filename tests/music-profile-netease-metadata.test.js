@@ -61,8 +61,14 @@ function neteaseSong(id, publishTime, albumField = 'al') {
 
 test('NetEase mapper accepts only trusted millisecond release dates', () => {
   const releaseMs = Date.UTC(2018, 0, 1);
+  const currentYear = new Date().getUTCFullYear();
   assert.equal(mapNeteaseSong(neteaseSong(1, releaseMs)).releaseDate, '2018-01-01');
   assert.equal(mapNeteaseSong(neteaseSong(2, releaseMs, 'album')).releaseDate, '2018-01-01');
+  assert.equal(mapNeteaseSong(neteaseSong(3, Date.UTC(1900, 0, 1))).releaseDate, '1900-01-01');
+  assert.equal(
+    mapNeteaseSong(neteaseSong(4, Date.UTC(currentYear + 1, 11, 31))).releaseDate,
+    `${currentYear + 1}-12-31`,
+  );
 
   const untrustedPublishTimes = [
     releaseMs / 1000,
@@ -70,6 +76,8 @@ test('NetEase mapper accepts only trusted millisecond release dates', () => {
     String(releaseMs),
     8640000000000000,
     undefined,
+    Date.UTC(1899, 11, 31),
+    Date.UTC(currentYear + 2, 0, 1),
   ];
   untrustedPublishTimes.forEach((publishTime, index) => {
     assert.equal(
