@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
+const vm = require('node:vm');
 
 const appRoot = path.resolve(__dirname, '..');
 const loader = fs.readFileSync(path.join(appRoot, 'public', 'js', 'index-loader.js'), 'utf8');
@@ -44,4 +45,40 @@ test('profile reporting is non-blocking and only records explicit user actions',
   assert.doesNotMatch(controls, /reportMusicProfileSession[\s\S]{0,100}?currentIdx\s*=/);
   assert.match(actions, /await apiJson\([\s\S]{0,500}?reportMusicProfileFavorite\(song\)/);
   assert.match(actions, /likedSongMap\[stateKey\]\s*=\s*r[\s\S]{0,180}?reportMusicProfileFavorite\(song\)/);
+});
+
+test('favorite retries keep one event id while distinct favorite actions stay distinct', async () => {
+  let now = 1_000;
+  const events = [];
+  const context = {
+    Array,
+    Date: { now: () => now },
+    JSON,
+    Math,
+    Number,
+    Object,
+    Promise,
+    String,
+    isFinite,
+    queueItemKey(song) {
+      return `${song.provider}:${song.id}`;
+    },
+    apiJson(route, options) {
+      if (route === '/api/music-profile/event') events.push(JSON.parse(options.body));
+      return Promise.resolve({ ok: true, profile: { enabled: false, ready: false, tags: [] } });
+    },
+  };
+  vm.runInNewContext(fs.readFileSync(profileClientPath, 'utf8'), context, { filename: profileClientPath });
+
+  const song = { id: '42', provider: 'netease', duration: 180 };
+  await context.reportMusicProfileFavorite(song, 'favorite-action-1');
+  now += 5_000;
+  await context.reportMusicProfileFavorite(song, 'favorite-action-1');
+  await context.reportMusicProfileFavorite(song, 'favorite-action-2');
+
+  assert.deepEqual(events.map((event) => event.id), [
+    'favorite:favorite-action-1:netease:42',
+    'favorite:favorite-action-1:netease:42',
+    'favorite:favorite-action-2:netease:42',
+  ]);
 });
