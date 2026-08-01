@@ -59,6 +59,34 @@ test('disabled profile ignores events and enabled profile splits multi-value evi
   assert.equal(tags.find((tag) => tag.key === 'era:2010s').weight, 40);
 });
 
+test('profile tags expose distinct contributing song evidence counts', () => {
+  const state = enabledState();
+  profile.applyMusicProfileEvent(state, {
+    id: 'favorite-first',
+    kind: 'favorite',
+    song: song('first', { styles: ['pop'], languages: ['zh'] }),
+    at: 1,
+  });
+  profile.applyMusicProfileEvent(state, {
+    id: 'listen-first',
+    kind: 'listen',
+    progress: 0.8,
+    song: song('first', { styles: ['pop'], languages: ['zh'] }),
+    at: 2,
+  });
+  profile.applyMusicProfileEvent(state, {
+    id: 'favorite-second',
+    kind: 'favorite',
+    song: song('second', { styles: ['pop'], languages: ['en'] }),
+    at: 3,
+  });
+
+  const tags = profile.getMusicProfileView(state, Date.now()).tags;
+  assert.equal(tags.find((tag) => tag.key === 'style:pop').evidenceSongs, 2);
+  assert.equal(tags.find((tag) => tag.key === 'language:zh').evidenceSongs, 1);
+  assert.equal(tags.find((tag) => tag.key === 'language:en').evidenceSongs, 1);
+});
+
 test('duplicate event ids are idempotent', () => {
   const state = enabledState();
   const event = { id: 'once', kind: 'favorite', song: song('1'), at: 1 };
