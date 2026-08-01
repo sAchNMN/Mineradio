@@ -44,12 +44,12 @@ function mapNeteaseSong(raw) {
   return context.mapSongRecord(raw);
 }
 
-function neteaseSong(id, publishTime) {
+function neteaseSong(id, publishTime, albumField = 'al') {
   return {
     id,
     name: `Official song ${id}`,
     ar: [{ id: 9, name: 'Official artist' }],
-    al: {
+    [albumField]: {
       id: 7,
       name: 'Official album',
       picUrl: 'https://p3.music.126.net/cover.jpg',
@@ -58,6 +58,27 @@ function neteaseSong(id, publishTime) {
     dt: 200000,
   };
 }
+
+test('NetEase mapper accepts only trusted millisecond release dates', () => {
+  const releaseMs = Date.UTC(2018, 0, 1);
+  assert.equal(mapNeteaseSong(neteaseSong(1, releaseMs)).releaseDate, '2018-01-01');
+  assert.equal(mapNeteaseSong(neteaseSong(2, releaseMs, 'album')).releaseDate, '2018-01-01');
+
+  const untrustedPublishTimes = [
+    releaseMs / 1000,
+    true,
+    String(releaseMs),
+    8640000000000000,
+    undefined,
+  ];
+  untrustedPublishTimes.forEach((publishTime, index) => {
+    assert.equal(
+      mapNeteaseSong(neteaseSong(10 + index, publishTime)).releaseDate,
+      undefined,
+      `publishTime ${String(publishTime)} must not become a release date`,
+    );
+  });
+});
 
 function profileRendererContext(view) {
   const context = {
