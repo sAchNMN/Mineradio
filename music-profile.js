@@ -255,6 +255,7 @@ function getMusicProfileView(state, now = Date.now()) {
     .filter((event) => eventContribution(event) !== 0)
     .map((event) => event.songKey));
   const rawWeights = new Map();
+  const evidenceSongKeys = new Map();
 
   normalized.events.forEach((event) => {
     const contribution = eventContribution(event);
@@ -272,6 +273,8 @@ function getMusicProfileView(state, now = Date.now()) {
       normalizedValues.forEach((value) => {
         const key = `${dimension}:${value}`;
         rawWeights.set(key, (rawWeights.get(key) || 0) + share);
+        if (!evidenceSongKeys.has(key)) evidenceSongKeys.set(key, new Set());
+        evidenceSongKeys.get(key).add(event.songKey);
       });
     });
   });
@@ -294,6 +297,7 @@ function getMusicProfileView(state, now = Date.now()) {
       weight: rawWeight < 0 ? rawWeight / recovery.multiplier : rawWeight * recovery.multiplier,
       rawWeight,
       reduced: recovery.multiplier !== 1,
+      evidenceSongs: evidenceSongKeys.get(key).size,
     };
   }).sort((left, right) => right.weight - left.weight || left.key.localeCompare(right.key));
 
