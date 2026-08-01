@@ -1349,6 +1349,10 @@ function mapSongRecord(s) {
   s = s || {};
   const artists = mapArtists(s.ar || s.artists);
   const album = s.al || s.album || {};
+  const publishTime = Number(album.publishTime);
+  const releaseDate = Number.isFinite(publishTime) && publishTime > 0 && Number.isFinite(new Date(publishTime).getTime())
+    ? new Date(publishTime).toISOString().slice(0, 10)
+    : '';
   return {
     provider: 'netease',
     source: 'netease',
@@ -1361,6 +1365,7 @@ function mapSongRecord(s) {
     album: album.name || '',
     albumId: album.id || '',
     cover: album.picUrl || album.coverUrl || '',
+    ...(releaseDate ? { releaseDate } : {}),
     duration: s.dt || s.duration || 0,
     popularity: Number(s.pop || s.popularity || s.score || s.hotScore || 0) || 0,
     searchRank: s.rank === null || s.rank === undefined || s.rank === '' ? null : Number(s.rank),
