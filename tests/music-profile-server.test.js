@@ -21,15 +21,33 @@ function assertNoProfileSensitiveKeys(value) {
   }
 }
 
-test('Electron stores the music profile under stable user data and profile state excludes sensitive fields', () => {
+function extractFunctionBody(source, name) {
+  const start = source.indexOf(`function ${name}(`);
+  assert.notEqual(start, -1, `missing function ${name}`);
+  const openingBrace = source.indexOf('{', start);
+  let depth = 0;
+  for (let index = openingBrace; index < source.length; index += 1) {
+    if (source[index] === '{') depth += 1;
+    if (source[index] === '}') depth -= 1;
+    if (depth === 0) return source.slice(openingBrace + 1, index);
+  }
+  assert.fail(`unterminated function ${name}`);
+}
+
+test('Electron configures the music profile path before loading the local server', () => {
   const desktopMain = fs.readFileSync(desktopMainFile, 'utf8');
+  const configureBody = extractFunctionBody(desktopMain, 'configureLocalServerEnvironment');
   assert.match(
-    desktopMain,
+    configureBody,
     /process\.env\.MINERADIO_MUSIC_PROFILE_FILE\s*=\s*path\.join\(STABLE_USER_DATA_PATH,\s*'music-profile\.json'\)/,
   );
 
-  const state = require('../music-profile').createMusicProfileState();
-  assertNoProfileSensitiveKeys(state);
+  const ensureBody = extractFunctionBody(desktopMain, 'ensureLocalServerStarted');
+  const configureIndex = ensureBody.indexOf('configureLocalServerEnvironment(port)');
+  const requireServerIndex = ensureBody.indexOf('localServer = require(serverModulePath)');
+  assert.ok(configureIndex >= 0, 'startup must configure local server environment');
+  assert.ok(requireServerIndex >= 0, 'startup must load server.js');
+  assert.ok(configureIndex < requireServerIndex, 'profile path must be configured before loading server.js');
 });
 
 function reservePort() {
@@ -190,10 +208,19 @@ test('music profile HTTP API enforces methods, validation, and persisted state',
     assert.equal(response.json.profile.recommendationMode, true);
     response = await request(running.port, 'POST', '/api/music-profile/event', Object.assign(profileEvent('bad-progress'), { progress: 1.01 }));
     assert.equal(response.status, 400);
+    for (const key of ['cookie', 'url', 'lyric', 'cover']) {
+      const rejectedEvent = profileEvent(`sensitive-${key}`);
+      rejectedEvent.song[key] = 'secret-value';
+      response = await request(running.port, 'POST', '/api/music-profile/event', rejectedEvent);
+      assert.equal(response.status, 400, `event with ${key} must be rejected`);
+      assert.equal(JSON.parse(fs.readFileSync(profileFile, 'utf8')).events.length, 0);
+    }
     response = await request(running.port, 'POST', '/api/music-profile/event', profileEvent('saved-event'));
     assert.equal(response.status, 200);
     assert.equal(response.json.profile.remainingSongs, 4);
-    assert.equal(JSON.parse(fs.readFileSync(profileFile, 'utf8')).events.length, 1);
+    const persistedProfile = JSON.parse(fs.readFileSync(profileFile, 'utf8'));
+    assert.equal(persistedProfile.events.length, 1);
+    assertNoProfileSensitiveKeys(persistedProfile);
     response = await request(running.port, 'POST', '/api/music-profile/tag-preference', { key: 'invalid', reduced: true });
     assert.equal(response.status, 400);
     response = await request(running.port, 'POST', '/api/music-profile/tag-preference', { key: 'style:rock', reduced: true });
