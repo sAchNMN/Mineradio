@@ -244,6 +244,8 @@ function makeProfileUiSandbox() {
   const dashboard = fs.readFileSync(dashboardPath, 'utf8');
   vm.runInNewContext([
     sourceFunction(dashboard, 'homeMusicProfileTagLabel'),
+    sourceFunction(dashboard, 'homeMusicProfileEvidenceCount'),
+    sourceFunction(dashboard, 'homeMusicProfileRecoveryReason'),
     sourceFunction(dashboard, 'renderHomeMusicProfileCard'),
     sourceFunction(dashboard, 'bindHomeMusicProfileCard'),
   ].join('\n'), sandbox, { filename: dashboardPath });
@@ -325,7 +327,7 @@ test('homepage recommendation control and evidence render from the shared profil
   sandbox.bindHomeMusicProfileCard();
   assert.match(home.innerHTML, /data-music-profile-action="recommendation-mode"/);
   assert.match(home.innerHTML, /证据 7 首/);
-  assert.match(home.innerHTML, /language.*zh[\s\S]*5 首不同歌曲的正向行为/);
+  assert.match(home.innerHTML, /语言.*zh[\s\S]*5 首不同歌曲的正向行为/);
   assert.equal((home.innerHTML.match(/data-music-profile-action="reduce-tag"/g) || []).length, readyProfile.tags.length);
 
   const modeButton = {
