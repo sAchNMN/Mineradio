@@ -426,6 +426,38 @@ test('homepage recommendation control and evidence render from the shared profil
   assert.match(home.innerHTML, /data-music-profile-action="recommendation-mode"/);
 });
 
+test('homepage profile copy does not overstate empty or negative tags', () => {
+  const { home, sandbox } = makeProfileUiSandbox();
+
+  sandbox.renderHomeMusicProfileCard({
+    enabled: true,
+    ready: true,
+    recommendationMode: true,
+    tags: [],
+    recoveredTags: [],
+  });
+  assert.match(home.innerHTML, /home-music-profile-empty/);
+  assert.doesNotMatch(home.innerHTML, /data-music-profile-status="queue-adjusting"/);
+
+  sandbox.renderHomeMusicProfileCard({
+    enabled: true,
+    ready: true,
+    recommendationMode: true,
+    recoveredTags: [],
+    tags: [{
+      key: 'style:metal',
+      dimension: 'style',
+      value: 'metal',
+      weight: -1,
+      rawWeight: -1,
+      evidenceSongs: 2,
+    }],
+  });
+  assert.match(home.innerHTML, /home-music-profile-tag-negative/);
+  assert.doesNotMatch(home.innerHTML, /data-music-profile-action="reduce-tag"/);
+  assert.doesNotMatch(home.innerHTML, /data-music-profile-status="queue-adjusting"/);
+});
+
 test('first stage cannot delete, append, search, or persist into user playlists', () => {
   const profileClient = fs.readFileSync(profileClientPath, 'utf8');
   const queuePolicy = fs.readFileSync(queueProfilePath, 'utf8');
