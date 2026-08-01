@@ -155,4 +155,10 @@ function scoreMusicProfileQueueSong(song) {
   }, 0);
 }
 
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+  window.addEventListener('mineradio-playback-snapshot-restored', function () {
+    if (typeof applyMusicProfileQueueOrder === 'function') applyMusicProfileQueueOrder('snapshot-restored');
+  });
+}
+
 loadMusicProfile();
