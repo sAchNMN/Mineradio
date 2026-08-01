@@ -241,7 +241,7 @@ function reducedTagRecovery(state, tagKey, now) {
   const reducedAt = Number(preference.reducedAt) || 0;
   const cutoff = now - RECOVERY_WINDOW_MS;
   const positiveSongKeys = new Set(state.events
-    .filter((event) => event.at >= cutoff && event.at >= reducedAt && eventContribution(event) > 0)
+    .filter((event) => event.at >= cutoff && event.at <= now && event.at >= reducedAt && eventContribution(event) > 0)
     .filter((event) => eventTagKeys(event).includes(tagKey))
     .map((event) => event.songKey));
   return positiveSongKeys.size >= PROFILE_READY_SONGS
@@ -291,7 +291,7 @@ function getMusicProfileView(state, now = Date.now()) {
       key,
       dimension,
       value,
-      weight: rawWeight * recovery.multiplier,
+      weight: rawWeight < 0 ? rawWeight / recovery.multiplier : rawWeight * recovery.multiplier,
       rawWeight,
       reduced: recovery.multiplier !== 1,
     };
