@@ -1314,12 +1314,27 @@ function renderHomeMusicProfileCard(profile) {
   var missing = Object.keys(dimensions).filter(function (key) { return !dimensions[key]; }).map(function (key) {
     return { style: '曲风', language: '语言', era: '年代' }[key];
   });
+  var positiveTags = tags.filter(function (tag) { return Number(tag && tag.weight) > 0; });
+  var negativeTags = tags.filter(function (tag) { return Number(tag && tag.weight) < 0; });
   var tagHtml = tags.map(function (tag) {
-    return '<span class="home-music-profile-tag">' + escHtml(homeMusicProfileTagLabel(tag)) + '<small>证据 ' + homeMusicProfileEvidenceCount(tag) + ' 首</small><button type="button" data-music-profile-action="reduce-tag" data-music-profile-tag="' + escHtml(tag.key || '') + '" aria-label="减少' + escHtml(homeMusicProfileTagLabel(tag)) + '推荐">减少</button></span>';
+    var negative = Number(tag && tag.weight) < 0;
+    var label = homeMusicProfileTagLabel(tag);
+    var button = negative ? '' : '<button type="button" data-music-profile-action="reduce-tag" data-music-profile-tag="' + escHtml(tag.key || '') + '" aria-label="减少' + escHtml(label) + '推荐">减少</button>';
+    return '<span class="home-music-profile-tag' + (negative ? ' home-music-profile-tag-negative' : '') + '">' + (negative ? '少放 ' : '') + escHtml(label) + '<small>' + (negative ? '负向证据 ' : '证据 ') + homeMusicProfileEvidenceCount(tag) + ' 首</small>' + button + '</span>';
   }).join('');
-  var reason = profile.recommendationMode ? '推荐模式已开启：队列中当前曲目后的第六首起，会按画像调整顺序。' : '画像已准备好：可在播放器中开启推荐模式。';
+  var status = '';
+  var reason = '画像已准备好：可在播放器中开启推荐模式。';
+  if (!tags.length) {
+    reason = '画像已准备，但还没有可用于排序的标签；继续收听后再调整队列。';
+  } else if (profile.recommendationMode && positiveTags.length) {
+    status = ' data-music-profile-status="queue-adjusting"';
+    reason = '推荐模式已开启：从当前曲目后的第六首起，优先排列匹配正向标签的歌曲。';
+  } else if (profile.recommendationMode && negativeTags.length) {
+    status = ' data-music-profile-status="queue-deprioritizing"';
+    reason = '推荐模式已开启：匹配负向标签的歌曲会被排得更靠后。';
+  }
   reason = homeMusicProfileRecoveryReason(profile, tags) || reason;
-  root.innerHTML = '<div class="home-music-profile-copy"><span class="home-insight-kicker">MUSIC PROFILE · ' + (profile.recommendationMode ? '推荐中' : '画像已就绪') + '</span><strong>' + escHtml(reason) + '</strong><div class="home-music-profile-tags">' + (tagHtml || '<span class="home-music-profile-empty">标签资料不足，暂不猜测。</span>') + '</div>' + (missing.length ? '<p>资料不足：' + escHtml(missing.join('、')) + '。</p>' : '') + '</div><button class="home-music-profile-action" type="button" data-music-profile-action="recommendation-mode" aria-pressed="' + (profile.recommendationMode ? 'true' : 'false') + '">' + (profile.recommendationMode ? '关闭推荐' : '开启推荐') + '</button><button class="home-music-profile-clear" type="button" data-music-profile-action="clear">清除画像</button>';
+  root.innerHTML = '<div class="home-music-profile-copy"' + status + '><span class="home-insight-kicker">MUSIC PROFILE · ' + (profile.recommendationMode ? '推荐中' : '画像已就绪') + '</span><strong>' + escHtml(reason) + '</strong><div class="home-music-profile-tags">' + (tagHtml || '<span class="home-music-profile-empty">标签资料不足，暂不猜测。</span>') + '</div>' + (missing.length ? '<p>资料不足：' + escHtml(missing.join('、')) + '。</p>' : '') + '</div><button class="home-music-profile-action" type="button" data-music-profile-action="recommendation-mode" aria-pressed="' + (profile.recommendationMode ? 'true' : 'false') + '">' + (profile.recommendationMode ? '关闭推荐' : '开启推荐') + '</button><button class="home-music-profile-clear" type="button" data-music-profile-action="clear">清除画像</button>';
 }
 
 function bindHomeMusicProfileCard() {
