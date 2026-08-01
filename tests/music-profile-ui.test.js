@@ -24,6 +24,7 @@ const profileClientPath = path.join(appRoot, 'public', 'js', 'modules', '05-play
 
 test('music profile client loads after listen statistics and reports local facts', () => {
   assert.match(loader, /02-listen-stats\.js',[\s\S]*02a-music-profile\.js'/);
+  assert.match(loader, /10-queue-actions\.js',[\s\S]*10a-music-profile-queue\.js',[\s\S]*11-provider-fallback\.js'/);
 
   assert.equal(fs.existsSync(profileClientPath), true, 'expected a music profile client module');
   const profileClient = fs.readFileSync(profileClientPath, 'utf8');
