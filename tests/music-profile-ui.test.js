@@ -82,3 +82,102 @@ test('favorite retries keep one event id while distinct favorite actions stay di
     'favorite:favorite-action-2:netease:42',
   ]);
 });
+
+const queueProfilePath = path.join(appRoot, 'public', 'js', 'modules', '05-playback', '10a-music-profile-queue.js');
+const queueActionsPath = path.join(appRoot, 'public', 'js', 'modules', '05-playback', '10-queue-actions.js');
+const snapshotPath = path.join(appRoot, 'public', 'js', 'modules', '05-playback', '09-queue-snapshot-autoplay.js');
+const dashboardPath = path.join(appRoot, 'public', 'js', 'modules', '05-playback', '03a-home-dashboard.js');
+const htmlPath = path.join(appRoot, 'public', 'index.html');
+const cssPath = path.join(appRoot, 'public', 'css', 'index.css');
+
+function makeQueueSandbox(queue, currentIndex, profile) {
+  const sandbox = {
+    Array,
+    Math,
+    Number,
+    Object,
+    String,
+    isFinite,
+    playQueue: queue,
+    currentIdx: currentIndex,
+    musicProfileView: profile || { enabled: true, ready: true, recommendationMode: true },
+    renderCalls: 0,
+    shelfCalls: 0,
+    snapshotCalls: 0,
+    safeRenderQueuePanel() { this.renderCalls += 1; },
+    safeShelfRebuild() { this.shelfCalls += 1; },
+    saveLastPlaybackSnapshot() { this.snapshotCalls += 1; },
+    scoreMusicProfileQueueSong(song) { return Number(song.score) || 0; },
+  };
+  vm.runInNewContext(fs.readFileSync(queueProfilePath, 'utf8'), sandbox, { filename: queueProfilePath });
+  return sandbox;
+}
+
+test('profile queue reorder protects five upcoming songs and locked items', () => {
+  const queue = Array.from({ length: 10 }, (_, index) => ({ id: String(index), score: 10 - index }));
+  queue[7].__musicProfileManualOrder = true;
+  const sandbox = makeQueueSandbox(queue, 0);
+
+  assert.equal(sandbox.applyMusicProfileQueueOrder('test'), true);
+  assert.deepEqual(sandbox.playQueue.slice(0, 6).map((song) => song.id), ['0', '1', '2', '3', '4', '5']);
+  assert.equal(sandbox.playQueue[7].id, '7');
+  assert.ok(sandbox.renderCalls > 0);
+  assert.ok(sandbox.shelfCalls > 0);
+  assert.ok(sandbox.snapshotCalls > 0);
+});
+
+test('profile queue reorder needs a ready recommendation profile', () => {
+  const queue = Array.from({ length: 10 }, (_, index) => ({ id: String(index), score: index }));
+  const disabled = makeQueueSandbox(queue.slice(), 0, { enabled: true, ready: false, recommendationMode: true });
+  const inactive = makeQueueSandbox(queue.slice(), 0, { enabled: true, ready: true, recommendationMode: false });
+
+  assert.equal(disabled.applyMusicProfileQueueOrder('test'), false);
+  assert.equal(inactive.applyMusicProfileQueueOrder('test'), false);
+  assert.deepEqual(disabled.playQueue.map((song) => song.id), queue.map((song) => song.id));
+  assert.deepEqual(inactive.playQueue.map((song) => song.id), queue.map((song) => song.id));
+});
+
+test('profile queue reorder starts six positions after the current song', () => {
+  const queue = Array.from({ length: 12 }, (_, index) => ({ id: String(index), score: index }));
+  const sandbox = makeQueueSandbox(queue, 2);
+
+  assert.equal(sandbox.applyMusicProfileQueueOrder('test'), true);
+  assert.deepEqual(sandbox.playQueue.slice(0, 8).map((song) => song.id), ['0', '1', '2', '3', '4', '5', '6', '7']);
+  assert.deepEqual(sandbox.playQueue.slice(8).map((song) => song.id), ['11', '10', '9', '8']);
+});
+
+test('profile queue reorder leaves queues without an adjustable position unchanged', () => {
+  const queue = Array.from({ length: 6 }, (_, index) => ({ id: String(index), score: index }));
+  const sandbox = makeQueueSandbox(queue, 0);
+
+  assert.equal(sandbox.applyMusicProfileQueueOrder('test'), false);
+  assert.deepEqual(sandbox.playQueue.map((song) => song.id), queue.map((song) => song.id));
+});
+
+test('manual queue moves mark the moved song as protected profile order', () => {
+  const source = fs.readFileSync(queueActionsPath, 'utf8');
+  assert.match(source, /item\.__musicProfileManualOrder\s*=\s*true[\s\S]{0,120}playQueue\.splice\(toIdx,\s*0,\s*item\)/);
+  assert.match(fs.readFileSync(snapshotPath, 'utf8'), /'__musicProfileManualOrder'/);
+});
+
+test('profile UI has synchronized accessible homepage and player controls', () => {
+  const html = fs.readFileSync(htmlPath, 'utf8');
+  const dashboard = fs.readFileSync(dashboardPath, 'utf8');
+  const playerControls = controls;
+  const css = fs.readFileSync(cssPath, 'utf8');
+
+  assert.match(html, /id="home-music-profile"/);
+  assert.match(html, /id="recommendation-mode-btn"[^>]*type="button"[^>]*aria-pressed="false"/);
+  assert.match(dashboard, /function renderHomeMusicProfileCard\(profile\)/);
+  assert.match(dashboard, /mineradio-music-profile-change/);
+  assert.match(playerControls, /function syncMusicProfileRecommendationControls\(profile\)/);
+  assert.match(playerControls, /setMusicProfileRecommendationMode/);
+  assert.match(playerControls, /mineradio-music-profile-change/);
+  assert.match(css, /#empty-home \.home-music-profile-/);
+  assert.match(css, /#recommendation-mode-btn:focus-visible/);
+});
+
+test('first phase profile queue code does not delete, append, search, or write playlists', () => {
+  const source = fs.readFileSync(queueProfilePath, 'utf8');
+  assert.doesNotMatch(source, /removeFromQueue|queueSong|search(?:Song|Track|Music)?|\/api\/search|playlist(?:s)?\s*\./i);
+});
