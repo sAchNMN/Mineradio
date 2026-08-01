@@ -203,6 +203,28 @@ test('manual queue moves mark the moved song as protected profile order', () => 
   assert.match(fs.readFileSync(snapshotPath, 'utf8'), /'__musicProfileManualOrder'/);
 });
 
+test('playback snapshot restore preserves profile metadata and retriggers queue ordering', () => {
+  const snapshot = fs.readFileSync(snapshotPath, 'utf8');
+  const profileClient = fs.readFileSync(profileClientPath, 'utf8');
+  const restoreSong = sourceFunction(snapshot, 'playbackRestoreSongSnapshot');
+  const sandbox = { Array, Object };
+  vm.runInNewContext(restoreSong, sandbox, { filename: snapshotPath });
+
+  assert.deepEqual(sandbox.playbackRestoreSongSnapshot({
+    provider: 'netease',
+    id: 'profile-song',
+    releaseDate: '2018-01-01',
+    profileMetadata: { styles: ['pop'], isDj: true },
+  }), {
+    provider: 'netease',
+    id: 'profile-song',
+    releaseDate: '2018-01-01',
+    profileMetadata: { styles: ['pop'], isDj: true },
+  });
+  assert.match(snapshot, /mineradio-playback-snapshot-restored/);
+  assert.match(profileClient, /mineradio-playback-snapshot-restored/);
+});
+
 test('profile UI has synchronized accessible homepage and player controls', () => {
   const html = fs.readFileSync(htmlPath, 'utf8');
   const dashboard = fs.readFileSync(dashboardPath, 'utf8');
