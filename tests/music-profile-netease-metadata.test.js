@@ -83,10 +83,10 @@ function profileRendererContext(view) {
 }
 
 test('official NetEase album publishTime reaches profile evidence and reorders the queue tail', (t) => {
-  const mapped = Array.from({ length: 5 }, (_, index) => mapNeteaseSong(
+  const mapped = Array.from({ length: 5 }, (_, index) => mapNeteaseSong(neteaseSong(
     100 + index,
     Date.UTC(2018, index, 1),
-  ));
+  )));
   assert.equal(mapped[0].releaseDate, '2018-01-01');
   assert.equal(mapNeteaseSong(neteaseSong(999, 'not-a-date')).releaseDate, undefined);
 
@@ -111,15 +111,15 @@ test('official NetEase album publishTime reaches profile evidence and reorders t
   assert.equal(view.tags.find((tag) => tag.key === 'era:2010s').weight, 200);
 
   const renderer = profileRendererContext(view);
-  const older = mapNeteaseSong(201, Date.UTC(1998, 0, 1));
-  const newer = mapNeteaseSong(202, Date.UTC(2018, 0, 1));
+  const older = mapNeteaseSong(neteaseSong(201, Date.UTC(1998, 0, 1)));
+  const newer = mapNeteaseSong(neteaseSong(202, Date.UTC(2018, 0, 1)));
   assert.equal(renderer.scoreMusicProfileQueueSong(older), 0);
   assert.equal(renderer.scoreMusicProfileQueueSong(newer), 200);
 
-  const protectedSongs = Array.from({ length: 6 }, (_, index) => mapNeteaseSong(
+  const protectedSongs = Array.from({ length: 6 }, (_, index) => mapNeteaseSong(neteaseSong(
     index + 1,
     Date.UTC(1990 + index, 0, 1),
-  ));
+  )));
   const context = {
     Array,
     Math,
