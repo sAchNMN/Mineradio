@@ -291,6 +291,7 @@ test('initial profile load publishes persisted state to renderer and protected q
   };
   vm.runInNewContext(fs.readFileSync(queueProfilePath, 'utf8'), sandbox, { filename: queueProfilePath });
   vm.runInNewContext(fs.readFileSync(profileClientPath, 'utf8'), sandbox, { filename: profileClientPath });
+  sandbox.scoreMusicProfileQueueSong = (song) => song.score;
   await Promise.resolve();
   await Promise.resolve();
 
