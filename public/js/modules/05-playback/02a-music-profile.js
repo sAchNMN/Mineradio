@@ -64,7 +64,7 @@ function musicProfileMetadata(song) {
   if (styles.length) metadata.styles = styles;
   if (languages.length) metadata.languages = languages;
   if (releaseDate) metadata.releaseDate = releaseDate;
-  if (raw.isDj === true) metadata.isDj = true;
+  if (raw.isDj === true || song.isDj === true) metadata.isDj = true;
   return metadata;
 }
 function musicProfileSongPayload(song) {
@@ -100,7 +100,10 @@ function reportMusicProfileSession(session, completed, userSkip) {
   var payloadSong = musicProfileSongPayload(song);
   if (!payloadSong) return Promise.resolve(null);
   var progress = musicProfileProgress(session, completed);
-  var kind = userSkip === true && progress <= 0.15 ? 'early-skip' : (userSkip === true ? 'skip' : 'listen');
+  var isDj = payloadSong.profileMetadata && payloadSong.profileMetadata.isDj === true;
+  var kind = userSkip === true
+    ? (isDj && progress >= 0.5 ? 'listen' : (progress <= 0.15 ? 'early-skip' : 'skip'))
+    : 'listen';
   var sessionId = String(session && session.sessionId || queueItemKey(song));
   return musicProfileRequest('/api/music-profile/event', {
     id: sessionId + ':' + kind,
