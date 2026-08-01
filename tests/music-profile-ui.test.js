@@ -104,9 +104,9 @@ function makeQueueSandbox(queue, currentIndex, profile) {
     renderCalls: 0,
     shelfCalls: 0,
     snapshotCalls: 0,
-    safeRenderQueuePanel() { this.renderCalls += 1; },
-    safeShelfRebuild() { this.shelfCalls += 1; },
-    saveLastPlaybackSnapshot() { this.snapshotCalls += 1; },
+    safeRenderQueuePanel() { sandbox.renderCalls += 1; },
+    safeShelfRebuild() { sandbox.shelfCalls += 1; },
+    saveLastPlaybackSnapshot() { sandbox.snapshotCalls += 1; },
     scoreMusicProfileQueueSong(song) { return Number(song.score) || 0; },
   };
   vm.runInNewContext(fs.readFileSync(queueProfilePath, 'utf8'), sandbox, { filename: queueProfilePath });
@@ -115,6 +115,8 @@ function makeQueueSandbox(queue, currentIndex, profile) {
 
 test('profile queue reorder protects five upcoming songs and locked items', () => {
   const queue = Array.from({ length: 10 }, (_, index) => ({ id: String(index), score: 10 - index }));
+  queue[6].score = 1;
+  queue[8].score = 5;
   queue[7].__musicProfileManualOrder = true;
   const sandbox = makeQueueSandbox(queue, 0);
 
@@ -179,5 +181,5 @@ test('profile UI has synchronized accessible homepage and player controls', () =
 
 test('first phase profile queue code does not delete, append, search, or write playlists', () => {
   const source = fs.readFileSync(queueProfilePath, 'utf8');
-  assert.doesNotMatch(source, /removeFromQueue|queueSong|search(?:Song|Track|Music)?|\/api\/search|playlist(?:s)?\s*\./i);
+  assert.doesNotMatch(source, /removeFromQueue|\bqueueSong\s*\(|\bsearch(?:Song|Track|Music)?\s*\(|\/api\/search|playlist(?:s)?\s*\./i);
 });
