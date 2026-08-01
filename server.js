@@ -1349,8 +1349,12 @@ function mapSongRecord(s) {
   s = s || {};
   const artists = mapArtists(s.ar || s.artists);
   const album = s.al || s.album || {};
-  const publishTime = Number(album.publishTime);
-  const releaseDate = Number.isFinite(publishTime) && publishTime > 0 && Number.isFinite(new Date(publishTime).getTime())
+  const publishTime = album.publishTime;
+  const releaseDate = typeof publishTime === 'number'
+    && Number.isSafeInteger(publishTime)
+    && Math.abs(publishTime) >= 100000000000
+    && publishTime >= Date.UTC(1900, 0, 1)
+    && publishTime <= Date.UTC(new Date().getUTCFullYear() + 1, 11, 31, 23, 59, 59, 999)
     ? new Date(publishTime).toISOString().slice(0, 10)
     : '';
   return {
