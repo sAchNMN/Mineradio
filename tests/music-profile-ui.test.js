@@ -85,6 +85,45 @@ test('favorite retries keep one event id while distinct favorite actions stay di
   ]);
 });
 
+test('DJ manual skips become listens at the 50 percent threshold', async () => {
+  const events = [];
+  const context = {
+    Array,
+    Date: { now: () => 2_000 },
+    JSON,
+    Math,
+    Number,
+    Object,
+    Promise,
+    String,
+    isFinite,
+    queueItemKey(song) {
+      return `${song.provider}:${song.id}`;
+    },
+    apiJson(route, options) {
+      if (route === '/api/music-profile/event') events.push(JSON.parse(options.body));
+      return Promise.resolve({ ok: true, profile: { enabled: true, ready: true, tags: [] } });
+    },
+  };
+  vm.runInNewContext(fs.readFileSync(profileClientPath, 'utf8'), context, { filename: profileClientPath });
+
+  await context.reportMusicProfileSession({
+    sessionId: 'dj-49',
+    listenMs: 49_000,
+    song: { id: 'dj-49', provider: 'netease', duration: 100, profileMetadata: { isDj: true } },
+  }, false, true);
+  await context.reportMusicProfileSession({
+    sessionId: 'dj-50',
+    listenMs: 50_000,
+    song: { id: 'dj-50', provider: 'netease', duration: 100, isDj: true },
+  }, false, true);
+
+  assert.deepEqual(events.map((event) => [event.id, event.kind, event.progress, event.song.profileMetadata]), [
+    ['dj-49:skip', 'skip', 0.49, { isDj: true }],
+    ['dj-50:listen', 'listen', 0.5, { isDj: true }],
+  ]);
+});
+
 const queueProfilePath = path.join(appRoot, 'public', 'js', 'modules', '05-playback', '10a-music-profile-queue.js');
 const queueActionsPath = path.join(appRoot, 'public', 'js', 'modules', '05-playback', '10-queue-actions.js');
 const snapshotPath = path.join(appRoot, 'public', 'js', 'modules', '05-playback', '09-queue-snapshot-autoplay.js');
