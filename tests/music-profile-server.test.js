@@ -165,20 +165,43 @@ test('music profile HTTP API enforces methods, validation, and persisted state',
 
     response = await request(running.port, 'POST', '/api/music-profile/recommendation-mode', { enabled: 1 });
     assert.equal(response.status, 400);
+    response = await request(running.port, 'POST', '/api/music-profile/recommendation-mode', { enabled: true });
+    assert.equal(response.status, 200);
+    assert.equal(response.json.profile.recommendationMode, true);
     response = await request(running.port, 'POST', '/api/music-profile/event', Object.assign(profileEvent('bad-progress'), { progress: 1.01 }));
     assert.equal(response.status, 400);
     response = await request(running.port, 'POST', '/api/music-profile/event', profileEvent('saved-event'));
     assert.equal(response.status, 200);
     assert.equal(response.json.profile.remainingSongs, 4);
     assert.equal(JSON.parse(fs.readFileSync(profileFile, 'utf8')).events.length, 1);
+    response = await request(running.port, 'POST', '/api/music-profile/tag-preference', { key: 'invalid', reduced: true });
+    assert.equal(response.status, 400);
+    response = await request(running.port, 'POST', '/api/music-profile/tag-preference', { key: 'style:rock', reduced: true });
+    assert.equal(response.status, 200);
+    assert.equal(response.json.profile.tags.find((tag) => tag.key === 'style:rock').reduced, true);
+    assert.ok(JSON.parse(fs.readFileSync(profileFile, 'utf8')).reducedTags['style:rock']);
+    response = await request(running.port, 'POST', '/api/music-profile/enable', { enabled: false });
+    assert.equal(response.status, 200);
+    assert.equal(response.json.profile.enabled, false);
+    assert.equal(response.json.profile.recommendationMode, false);
+    assert.equal(JSON.parse(fs.readFileSync(profileFile, 'utf8')).recommendationMode, false);
+    response = await request(running.port, 'POST', '/api/music-profile/clear', {});
+    assert.equal(response.status, 200);
+    assert.deepEqual(response.json.profile, {
+      enabled: false, recommendationMode: false, ready: false, remainingSongs: 5, tags: [], recoveredTags: [],
+    });
+    assert.deepEqual(JSON.parse(fs.readFileSync(profileFile, 'utf8')), {
+      version: 1, enabled: false, recommendationMode: false, events: [], reducedTags: {},
+    });
     await stopServer(running.child);
     running = null;
 
     running = await startServer(profileFile);
     response = await request(running.port, 'GET', '/api/music-profile');
     assert.equal(response.status, 200);
-    assert.equal(response.json.profile.enabled, true);
-    assert.equal(response.json.profile.remainingSongs, 4);
+    assert.equal(response.json.profile.enabled, false);
+    assert.equal(response.json.profile.recommendationMode, false);
+    assert.equal(response.json.profile.remainingSongs, 5);
   } finally {
     if (running) await stopServer(running.child);
     fs.rmSync(tempDir, { recursive: true, force: true });
@@ -193,12 +216,23 @@ test('profile write failures do not report or retain unpersisted event changes',
   }), 'utf8');
   let running;
   try {
+    running = await startServer(profileFile);
+    const saved = await request(running.port, 'POST', '/api/music-profile/event', profileEvent('already-persisted'));
+    assert.equal(saved.status, 200);
+    await stopServer(running.child);
+    running = null;
+    const beforeIdempotentRetry = fs.readFileSync(profileFile, 'utf8');
+
     running = await startServer(profileFile, true);
+    const idempotent = await request(running.port, 'POST', '/api/music-profile/event', profileEvent('already-persisted'));
+    assert.equal(idempotent.status, 200);
+    assert.equal(idempotent.json.profile.remainingSongs, 4);
+    assert.equal(fs.readFileSync(profileFile, 'utf8'), beforeIdempotentRetry);
     const failed = await request(running.port, 'POST', '/api/music-profile/event', profileEvent('retry-after-write-failure'));
     assert.equal(failed.status, 500);
     const afterFailure = await request(running.port, 'GET', '/api/music-profile');
     assert.equal(afterFailure.status, 200);
-    assert.equal(afterFailure.json.profile.remainingSongs, 5);
+    assert.equal(afterFailure.json.profile.remainingSongs, 4);
     const listenResponse = await request(running.port, 'POST', '/api/listen/report', {});
     assert.equal(listenResponse.status, 200);
     assert.equal(listenResponse.json.accepted, false);
@@ -211,7 +245,7 @@ test('profile write failures do not report or retain unpersisted event changes',
     assert.equal(retry.json.profile.remainingSongs, 4);
     await stopServer(running.child);
     running = null;
-    assert.deepEqual(JSON.parse(fs.readFileSync(profileFile, 'utf8')).events.map((event) => event.id), ['retry-after-write-failure']);
+    assert.deepEqual(JSON.parse(fs.readFileSync(profileFile, 'utf8')).events.map((event) => event.id), ['already-persisted', 'retry-after-write-failure']);
   } finally {
     if (running) await stopServer(running.child);
     fs.rmSync(tempDir, { recursive: true, force: true });
