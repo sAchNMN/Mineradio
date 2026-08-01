@@ -1,9 +1,9 @@
 var musicProfileView = null;
 
-function musicProfileSetView(result, changed) {
+function musicProfileSetView(result) {
   if (!result || result.ok !== true || !result.profile) return null;
   musicProfileView = result.profile;
-  if (changed && typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+  if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
     window.dispatchEvent(new CustomEvent('mineradio-music-profile-change', { detail: musicProfileView }));
   }
   return musicProfileView;
@@ -18,7 +18,7 @@ function musicProfileRequest(path, body) {
   }
   try {
     return Promise.resolve(apiJson(path, options)).then(function (result) {
-      return musicProfileSetView(result, body !== undefined);
+      return musicProfileSetView(result);
     }).catch(function () { return null; });
   } catch (e) {
     return Promise.resolve(null);
