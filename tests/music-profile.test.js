@@ -186,10 +186,15 @@ test('reduced tags recover only after five recent distinct positive songs', () =
     at: now,
   });
   const afterRecovery = profile.getMusicProfileView(state, now);
+  const afterWindow = profile.getMusicProfileView(state, now + 31 * 24 * 60 * 60 * 1000);
 
   assert.ok(reducedWeight < normalWeight);
   assert.ok(beforeRecovery.tags.find((tag) => tag.key === 'language:zh').weight < afterRecovery.tags.find((tag) => tag.key === 'language:zh').weight);
+  assert.equal(afterRecovery.tags.find((tag) => tag.key === 'language:zh').weight, normalWeight + 200);
+  assert.equal(afterRecovery.tags.find((tag) => tag.key === 'language:zh').reduced, false);
   assert.ok(afterRecovery.recoveredTags.some((tag) => tag.key === 'language:zh'));
+  assert.equal(state.reducedTags['language:zh'].recoveredAt, now);
+  assert.equal(afterWindow.tags.find((tag) => tag.key === 'language:zh').reduced, false);
 });
 
 test('reducing a negative tag makes its ranking score lower', () => {
