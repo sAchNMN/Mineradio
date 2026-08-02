@@ -24,20 +24,26 @@ function musicProfileRequest(path, body) {
     return Promise.resolve(null);
   }
 }
+function musicProfileActionRequest(path, body, failureMessage) {
+  return musicProfileRequest(path, body).then(function (profile) {
+    if (!profile && typeof showToast === 'function') showToast(failureMessage || '音乐画像操作失败');
+    return profile;
+  });
+}
 function loadMusicProfile() {
   return musicProfileRequest('/api/music-profile');
 }
 function setMusicProfileEnabled(enabled) {
-  return musicProfileRequest('/api/music-profile/enable', { enabled: enabled === true });
+  return musicProfileActionRequest('/api/music-profile/enable', { enabled: enabled === true }, '音乐画像启用失败');
 }
 function setMusicProfileRecommendationMode(enabled) {
-  return musicProfileRequest('/api/music-profile/recommendation-mode', { enabled: enabled === true });
+  return musicProfileActionRequest('/api/music-profile/recommendation-mode', { enabled: enabled === true }, '音乐画像推荐模式切换失败');
 }
 function clearMusicProfile() {
-  return musicProfileRequest('/api/music-profile/clear', {});
+  return musicProfileActionRequest('/api/music-profile/clear', {}, '音乐画像清除失败');
 }
 function setMusicProfileTagReduced(key, reduced) {
-  return musicProfileRequest('/api/music-profile/tag-preference', { key: key, reduced: reduced === true });
+  return musicProfileActionRequest('/api/music-profile/tag-preference', { key: key, reduced: reduced === true }, '音乐画像标签调整失败');
 }
 function musicProfileSongId(song) {
   var values = [song && song.id, song && song.providerSongId, song && song.spotifyId, song && song.mid, song && song.mediaMid, song && song.hash];
