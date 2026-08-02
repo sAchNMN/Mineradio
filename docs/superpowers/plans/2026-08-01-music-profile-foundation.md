@@ -8,6 +8,15 @@
 
 **Tech Stack:** Node.js 标准库（`fs`、`path`）、现有 Node HTTP 服务、Electron、原生浏览器 JavaScript、`node:test`、现有 `scripts/quick-check.js`。
 
+## Final implementation notes
+
+- DJ 曲目只信任显式字段（`profileMetadata.isDj === true` 或 `song.isDj === true`）；手动切歌达到 50% 时按有效长时收听处理。
+- 冷启动恢复播放队列后会重新应用画像队列排序；播放快照保留 `releaseDate` 与 `profileMetadata`。
+- 首页画像卡片区分零标签、正向标签和负向标签；负向标签显示为“少放/负向证据”，不提供“减少”按钮。
+- 后台播放/收藏画像上报失败保持静默；用户主动点击启用、清空、标签偏好或推荐模式失败时显示反馈。
+- 标签降权在 30 天内五首不同歌曲的正向证据后恢复到正常权重，写入 `recoveredAt` / `recoveryEvidenceSongs`，并在窗口过期后保持恢复终态。
+- Electron GUI 已完成手工验收；已知独立基线仍是本地音乐库 FLAC 标签读取测试失败，与本地音乐画像无文件交集。
+
 ## Global Constraints
 
 - 只实施设计文档的第一阶段；自动删歌、跨平台补歌、外部新歌搜索和完整证据链不在本计划内。
