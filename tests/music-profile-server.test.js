@@ -255,6 +255,42 @@ test('music profile HTTP API enforces methods, validation, and persisted state',
   }
 });
 
+test('music profile tag recovery persists its permanent terminal state', async () => {
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mineradio-profile-recovery-'));
+  const profileFile = path.join(tempDir, 'music-profile.json');
+  let running;
+  try {
+    running = await startServer(profileFile);
+    let response = await request(running.port, 'POST', '/api/music-profile/enable', { enabled: true });
+    assert.equal(response.status, 200);
+    response = await request(running.port, 'POST', '/api/music-profile/tag-preference', { key: 'style:rock', reduced: true });
+    assert.equal(response.status, 200);
+
+    for (let index = 0; index < 5; index += 1) {
+      response = await request(running.port, 'POST', '/api/music-profile/event', {
+        ...profileEvent(`recovery-${index}`),
+        song: {
+          provider: 'netease',
+          id: `recovery-${index}`,
+          type: 'music',
+          profileMetadata: { styles: ['rock'], languages: ['zh'] },
+        },
+      });
+      assert.equal(response.status, 200);
+    }
+
+    const recovered = response.json.profile.tags.find((tag) => tag.key === 'style:rock');
+    assert.equal(recovered.reduced, false);
+    assert.ok(response.json.profile.recoveredTags.some((tag) => tag.key === 'style:rock'));
+    const storedPreference = JSON.parse(fs.readFileSync(profileFile, 'utf8')).reducedTags['style:rock'];
+    assert.equal(typeof storedPreference.recoveredAt, 'number');
+    assert.equal(storedPreference.recoveryEvidenceSongs, 5);
+  } finally {
+    if (running) await stopServer(running.child);
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  }
+});
+
 test('profile write failures do not report or retain unpersisted event changes', async () => {
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mineradio-profile-write-failure-'));
   const profileFile = path.join(tempDir, 'music-profile.json');
