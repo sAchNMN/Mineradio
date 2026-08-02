@@ -7,8 +7,8 @@ const MUSIC_PROFILE_VERSION = 1;
 const MUSIC_PROFILE_EVENT_LIMIT = 500;
 const PROFILE_READY_SONGS = 5;
 const RECOVERY_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
+const RECOVERY_CLOCK_SKEW_MS = 60 * 1000;
 const REDUCED_TAG_MULTIPLIER = 0.25;
-const RECOVERED_TAG_MULTIPLIER = 0.5;
 
 function createMusicProfileState() {
   return {
@@ -144,6 +144,9 @@ function applyMusicProfileEvent(state, event) {
   if (state.events.length > MUSIC_PROFILE_EVENT_LIMIT) {
     state.events.splice(0, state.events.length - MUSIC_PROFILE_EVENT_LIMIT);
   }
+  if (at >= Date.now() - RECOVERY_WINDOW_MS && at <= Date.now() + RECOVERY_CLOCK_SKEW_MS) {
+    recoverMusicProfileReducedTags(state, at);
+  }
   return true;
 }
 
@@ -199,7 +202,13 @@ function normalizeReducedTags(value) {
     const reducedAt = preference && typeof preference === 'object' && Number.isFinite(Number(preference.reducedAt))
       ? Number(preference.reducedAt)
       : 0;
-    result[key] = { reducedAt };
+    const recoveredAt = preference && typeof preference === 'object' && Number.isFinite(Number(preference.recoveredAt))
+      ? Number(preference.recoveredAt)
+      : 0;
+    const recoveryEvidenceSongs = preference && typeof preference === 'object' && Number.isFinite(Number(preference.recoveryEvidenceSongs))
+      ? Math.max(0, Number(preference.recoveryEvidenceSongs))
+      : 0;
+    result[key] = recoveredAt ? { reducedAt, recoveredAt, recoveryEvidenceSongs } : { reducedAt };
     return result;
   }, {});
 }
@@ -235,17 +244,45 @@ function saveMusicProfile(filePath, state) {
   fs.renameSync(temporary, target);
 }
 
+function reducedTagPositiveSongKeys(state, tagKey, now, reducedAt) {
+  const cutoff = now - RECOVERY_WINDOW_MS;
+  const reducedAfter = Number(reducedAt) || 0;
+  return new Set(state.events
+    .filter((event) => event.at >= cutoff && event.at <= now && event.at >= reducedAfter && eventContribution(event) > 0)
+    .filter((event) => eventTagKeys(event).includes(tagKey))
+    .map((event) => event.songKey));
+}
+
+function recoverMusicProfileReducedTags(state, now) {
+  if (!state || !state.reducedTags || typeof state.reducedTags !== 'object') return false;
+  let changed = false;
+  Object.entries(state.reducedTags).forEach(([key, preference]) => {
+    if (!validTagKey(key) || !preference || preference.recoveredAt) return;
+    const reducedAt = Number(preference.reducedAt) || 0;
+    const positiveSongKeys = reducedTagPositiveSongKeys(state, key, now, reducedAt);
+    if (positiveSongKeys.size >= PROFILE_READY_SONGS) {
+      preference.recoveredAt = now;
+      preference.recoveryEvidenceSongs = positiveSongKeys.size;
+      changed = true;
+    }
+  });
+  return changed;
+}
+
 function reducedTagRecovery(state, tagKey, now) {
   const preference = state.reducedTags[tagKey];
   if (!preference) return { multiplier: 1, recovered: false };
+  if (Number.isFinite(Number(preference.recoveredAt)) && Number(preference.recoveredAt) > 0) {
+    return {
+      multiplier: 1,
+      recovered: true,
+      evidenceSongs: Math.max(PROFILE_READY_SONGS, Number(preference.recoveryEvidenceSongs) || 0),
+    };
+  }
   const reducedAt = Number(preference.reducedAt) || 0;
-  const cutoff = now - RECOVERY_WINDOW_MS;
-  const positiveSongKeys = new Set(state.events
-    .filter((event) => event.at >= cutoff && event.at <= now && event.at >= reducedAt && eventContribution(event) > 0)
-    .filter((event) => eventTagKeys(event).includes(tagKey))
-    .map((event) => event.songKey));
+  const positiveSongKeys = reducedTagPositiveSongKeys(state, tagKey, now, reducedAt);
   return positiveSongKeys.size >= PROFILE_READY_SONGS
-    ? { multiplier: RECOVERED_TAG_MULTIPLIER, recovered: true, evidenceSongs: positiveSongKeys.size }
+    ? { multiplier: 1, recovered: true, evidenceSongs: positiveSongKeys.size }
     : { multiplier: REDUCED_TAG_MULTIPLIER, recovered: false, evidenceSongs: positiveSongKeys.size };
 }
 
