@@ -269,6 +269,7 @@ test('music profile tag recovery persists its permanent terminal state', async (
     for (let index = 0; index < 5; index += 1) {
       response = await request(running.port, 'POST', '/api/music-profile/event', {
         ...profileEvent(`recovery-${index}`),
+        at: Date.now() + 1000 + index,
         song: {
           provider: 'netease',
           id: `recovery-${index}`,
