@@ -124,6 +124,41 @@ test('DJ manual skips become listens at the 50 percent threshold', async () => {
   ]);
 });
 
+test('interactive profile actions report failures while background events stay silent', async () => {
+  const toasts = [];
+  const context = {
+    Array,
+    Date: { now: () => 3_000 },
+    JSON,
+    Math,
+    Number,
+    Object,
+    Promise,
+    String,
+    isFinite,
+    queueItemKey(song) {
+      return `${song.provider}:${song.id}`;
+    },
+    apiJson() {
+      return Promise.reject(new Error('offline'));
+    },
+    showToast(message) {
+      toasts.push(message);
+    },
+  };
+  vm.runInNewContext(fs.readFileSync(profileClientPath, 'utf8'), context, { filename: profileClientPath });
+
+  assert.equal(await context.reportMusicProfileFavorite({ id: '42', provider: 'netease', duration: 180 }), null);
+  assert.deepEqual(toasts, []);
+
+  assert.equal(await context.setMusicProfileEnabled(true), null);
+  assert.equal(await context.setMusicProfileRecommendationMode(true), null);
+  assert.equal(await context.setMusicProfileTagReduced('style:rock', true), null);
+  assert.equal(await context.clearMusicProfile(), null);
+  assert.equal(toasts.length, 4);
+  assert.ok(toasts.every((message) => /画像/.test(message)));
+});
+
 const queueProfilePath = path.join(appRoot, 'public', 'js', 'modules', '05-playback', '10a-music-profile-queue.js');
 const queueActionsPath = path.join(appRoot, 'public', 'js', 'modules', '05-playback', '10-queue-actions.js');
 const snapshotPath = path.join(appRoot, 'public', 'js', 'modules', '05-playback', '09-queue-snapshot-autoplay.js');
